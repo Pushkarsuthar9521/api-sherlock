@@ -43,7 +43,12 @@ export function parseInput(raw: string): ParsedInput {
   try {
     const { tokens, rest } = readCommand(raw.slice(start));
     const request = parseCurl(tokens);
-    return { request, response: rest.trim() === "" ? null : parseResponse(rest) };
+    if (rest.trim() !== "") return { request, response: parseResponse(rest) };
+    // Nothing after the command: text pasted before it (response first, then the command) is the response.
+    const before = raw.slice(0, start).trimEnd();
+    const earlier = before === "" ? null : parseResponse(before);
+    const looksLikeResponse = earlier !== null && (earlier.status !== null || /^\s*[{[<]/.test(earlier.body));
+    return { request, response: looksLikeResponse ? earlier : null };
   } catch (e) {
     if (e instanceof ParseError) return { request: null, response: parseResponse(raw) };
     throw e;

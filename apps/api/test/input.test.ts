@@ -56,4 +56,22 @@ describe("parseInput", () => {
     expect(r.response?.status).toBe(200);
     expect(r.response?.body).toBe("ok");
   });
+
+  it("treats text pasted before the cURL command as the response when nothing follows it", () => {
+    const r = parseInput(`HTTP/1.1 401 Unauthorized\nContent-Type: application/json\n\n{"error":"x"}\n\ncurl https://x.test/a`);
+    expect(r.request?.url).toBe("https://x.test/a");
+    expect(r.response?.status).toBe(401);
+    expect(r.response?.body).toBe(`{"error":"x"}`);
+  });
+
+  it("ignores text before the command when a response follows it", () => {
+    const r = parseInput(`Here is what I ran:\ncurl https://x.test/a\nHTTP/1.1 404 Not Found\n\nnope`);
+    expect(r.response?.status).toBe(404);
+  });
+
+  it("does not mistake plain prose before a lone cURL command for a response", () => {
+    const r = parseInput("Here is what I ran:\ncurl https://x.test/a");
+    expect(r.request?.url).toBe("https://x.test/a");
+    expect(r.response).toBeNull();
+  });
 });
