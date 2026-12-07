@@ -16,8 +16,8 @@ If Grok is not configured, times out or returns bad output, you still get the st
 
 | Path | What it is |
 | --- | --- |
-| `apps/api` | Fastify server: parsing, analyzers, redaction, Grok client, `POST /api/analyze`, `GET /health` |
-| `apps/web` | Next.js UI; forwards `/api/*` to the API server |
+| `apps/web` | Next.js app: the UI plus the `POST /api/analyze` and `GET /api/health` route handlers. This is what you run and deploy. |
+| `apps/api` | The analysis engine (parsing, analyzers, redaction, Grok client, `analyze()` service), used by the Next.js routes. Also contains an optional standalone Fastify server. |
 | `packages/shared` | zod schemas and types used by both |
 | `docs/superpowers` | The original brief and the implementation plan |
 
@@ -28,34 +28,42 @@ Needs Node 22 or newer.
 ```bash
 npm install
 cp .env.example .env   # then set XAI_API_KEY
-npm run dev            # API on 127.0.0.1:4000, web on 127.0.0.1:3000
+npm run dev            # http://localhost:3000
 ```
 
 Open http://localhost:3000 and pick one of the built-in examples to try it. Without `XAI_API_KEY` the app still runs and shows the static findings only.
 
-If port 3000 is already taken, start the web app on another port:
+If port 3000 is already taken, start on another port:
 
 ```bash
 WEB_PORT=3100 npm run dev
 ```
 
+The standalone Fastify server (`npm run dev:api`, port 4000) serves the same `POST /api/analyze` without the UI, if you want the API alone.
+
 ## Settings
 
-The API server reads these from `.env` in the repo root. Real environment variables take precedence.
+Put these in `.env` in the repo root. The Next.js app loads that file through `next.config.ts`, and so does the Fastify server. Real environment variables take precedence.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `XAI_API_KEY` | none | Your xAI API key. Used only by the API server, never sent to the browser. |
+| `XAI_API_KEY` | none | Your xAI API key. Used only on the server, never sent to the browser. |
 | `GROK_MODEL` | `grok-4.7` | Model id. Check docs.x.ai for current ids. |
 | `GROK_BASE_URL` | `https://api.x.ai/v1` | Grok API base URL. |
-| `PORT` / `HOST` | `4000` / `127.0.0.1` | API listen address. |
+| `PORT` / `HOST` | `4000` / `127.0.0.1` | Standalone Fastify server only. |
+| `WEB_PORT` | `3000` | Port for `npm run dev`. Set it in your shell, not in `.env`. |
 
-The web app reads these from the shell environment, not from `.env`:
+## Deploy to Vercel
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `WEB_PORT` | `3000` | Port for `next dev` / `next start`. |
-| `API_URL` | `http://127.0.0.1:4000` | Where the web app forwards `/api/*`. Set it if you change the API's port. |
+1. Push `main` to GitHub.
+2. In Vercel: **Add New → Project**, import the repository.
+3. Set **Root Directory** to `apps/web`. Vercel detects Next.js and installs the npm workspaces from the repo root.
+4. Under **Environment Variables**, add `XAI_API_KEY` (and `GROK_MODEL` if you want a different model).
+5. Deploy, then run one of the built-in examples on the live site and check that the AI diagnosis appears.
+
+**Before sharing the URL, add a rate limit.** Every analysis on the public site uses your xAI key. The Fastify server's in-memory limit does not exist on Vercel, so add a rate-limit rule for `/api/analyze` in **Firewall** in the Vercel dashboard, for example 30 requests per minute per IP.
+
+The analyze route runs on the Node.js runtime with `maxDuration = 60`, which leaves room for a slow Grok answer plus one retry.
 
 ## What to paste
 
@@ -75,7 +83,7 @@ The web app reads these from the shell environment, not from `.env`:
 
 ## What leaves your machine
 
-What you paste goes only to your local API server. Before anything is sent to Grok, these are replaced with `<REDACTED>`:
+What you paste goes to the app's own server: your machine when you run it locally, or Vercel's servers (over HTTPS) when deployed. Request bodies are never logged. Before anything is sent to Grok, these are replaced with `<REDACTED>`:
 
 - Authorization, Cookie, Set-Cookie and API-key/token/session headers (the scheme is kept, e.g. `Bearer <REDACTED>`)
 - `-u user:pass` and `user:pass@` in URLs
@@ -94,13 +102,13 @@ npm test            # all workspaces (vitest)
 npm run typecheck
 ```
 
-The API tests include an end-to-end run against a fake xAI server. They check that no secret from the test input reaches it.
+Both the Next.js route tests and the Fastify tests run the full flow against a fake xAI endpoint. They check that no secret from the test input reaches it or comes back in the response.
 
 ## Limits
 
 - No accounts or history.
 - Windows `cmd` cURL syntax (`^`) and multipart `-F` forms are not parsed.
 - Test cases are generated as cURL commands; the tool does not run them.
-- Input is limited to about 200 KB and 30 requests per minute per IP. The limit is per connecting IP, so behind the web proxy all users share it. That's fine for local use but needs Fastify's `trustProxy` before serving several users.
-- The API server runs TypeScript directly with `tsx`; there is no compile step.
+- Input is limited to about 200 KB. The Next.js app has no built-in rate limit; on Vercel use a Firewall rule (see [Deploy to Vercel](#deploy-to-vercel)). The standalone Fastify server limits each IP to 30 requests per minute.
+- The standalone Fastify server runs TypeScript directly with `tsx`; there is no compile step.
 - The Grok integration has been tested against a fake server only. Do one real run with your key before relying on it. If the model id is rejected, set `GROK_MODEL`.

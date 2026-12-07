@@ -2,14 +2,20 @@
   "name": "api-sherlock",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
-  "workspaces": ["packages/*", "apps/*"],
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "npm-run-all --parallel dev:api dev:web",
+    "dev": "npm run dev -w @api-sherlock/web",
     "dev:api": "npm run dev -w @api-sherlock/api",
     "dev:web": "npm run dev -w @api-sherlock/web",
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @api-sherlock/web"
   },
   "devDependencies": {
     "npm-run-all2": "^7.0.0",
